@@ -1,5 +1,6 @@
 const { Product, PRODUCT_CATEGORIES, PRODUCT_CONDITIONS } = require('../models/Product');
 const Review = require('../models/Review');
+const cloudinary = require('../config/cloudinary');
 
 const SORT_MAP = {
   newest: { createdAt: -1 },
@@ -12,13 +13,35 @@ const SORT_MAP = {
 /**
  * Build a clean image path from either an uploaded file or request body.
  */
-function resolveImageUrl(req) {
+async function resolveImageUrl(req) {
   if (req.file) {
+    if (req.file.buffer) {
+      const result = await new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          {
+            folder: 'borrowbuddy/products',
+            resource_type: 'image',
+            allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'gif'],
+          },
+          (error, result) => {
+            if (error) return reject(error);
+            resolve(result);
+          }
+        );
+
+        stream.end(req.file.buffer);
+      });
+
+      return result.secure_url;
+    }
+
     return `/uploads/${req.file.filename}`;
   }
+
   if (typeof req.body.imageUrl === 'string' && req.body.imageUrl.trim()) {
     return req.body.imageUrl.trim();
   }
+
   return undefined;
 }
 
@@ -141,7 +164,7 @@ async function createProduct(req, res, next) {
       isAvailable,
     } = req.body;
 
-    const imageUrl = resolveImageUrl(req) || '';
+   const imageUrl = (await resolveImageUrl(req)) || '';
 
     const product = await Product.create({
       title,
@@ -196,7 +219,7 @@ async function updateProduct(req, res, next) {
       product.isAvailable = req.body.isAvailable === true || req.body.isAvailable === 'true';
     }
 
-    const newImage = resolveImageUrl(req);
+    const newImage = await resolveImageUrl(req);
     if (newImage !== undefined) {
       product.imageUrl = newImage;
     }
