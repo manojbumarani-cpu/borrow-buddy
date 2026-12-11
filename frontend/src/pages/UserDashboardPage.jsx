@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Edit3, Package, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import api, { resolveImageSrc } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
 import { formatCurrency, formatDate, formatRate } from '../utils/formatters';
-
+const ProductAnalytics = lazy(
+  () => import('../components/ProductAnalytics')
+);
 export default function UserDashboardPage() {
   const { user, updateProfile } = useAuth();
   const [tab, setTab] = useState('bookings');
@@ -178,6 +180,13 @@ export default function UserDashboardPage() {
         >
           Campus Profile
         </button>
+        <button
+  type="button"
+  className={`tab-btn ${tab === 'analytics' ? 'active' : ''}`}
+  onClick={() => setTab('analytics')}
+>
+  Product Analytics
+</button>
       </div>
 
       {loading ? (
@@ -416,7 +425,20 @@ export default function UserDashboardPage() {
             </div>
           )}
 
-          {tab === 'profile' && (
+{tab === 'analytics' && (
+  <Suspense fallback={
+    <div className="empty-state">
+      Loading product analytics...
+    </div>
+  }>
+    <ProductAnalytics
+      products={myListings}
+      rentals={ownerRequests}
+    />
+  </Suspense>
+)}
+
+{tab === 'profile' && (
             <form onSubmit={handleProfileSave} className="card card-body" style={{ maxWidth: 620 }}>
               <h3 style={{ marginTop: 0 }}>Campus Contact &amp; Profile</h3>
               <div className="form-row">
