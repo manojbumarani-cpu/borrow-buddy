@@ -35,9 +35,19 @@ export default function ProductCard({ product }) {
       <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <span className="badge badge-blue">{product.category}</span>
-          <span className={`badge ${product.isAvailable ? 'badge-green' : 'badge-rose'}`}>
-            {product.isAvailable ? 'Available' : 'In Use'}
-          </span>
+          <span className={`badge ${
+  product.title.startsWith('[DEMO]')
+    ? 'badge-blue'
+    : product.isAvailable
+      ? 'badge-green'
+      : 'badge-rose'
+}`}>
+  {product.title.startsWith('[DEMO]')
+    ? 'Demo Only'
+    : product.isAvailable
+      ? 'Available'
+      : 'In Use'}
+</span>
         </div>
 
         <h3 style={{ margin: 0, fontSize: '1.03rem', lineHeight: 1.35 }}>{product.title}</h3>
