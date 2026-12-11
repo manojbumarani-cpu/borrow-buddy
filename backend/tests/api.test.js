@@ -307,4 +307,294 @@ describe('BorrowBuddy End-to-End API Tests', () => {
     assert.equal(adminStats.data.stats.totalRentals, 1);
     assert.equal(adminStats.data.stats.totalReviews, 1);
   });
+
+  it('protects demo products from rentals and unauthorized modifications', async () => {
+    const owner = await User.findOne({
+      email: 'owner@test.edu',
+    });
+
+    assert.ok(owner);
+
+    // Create a demo product directly in the test database
+    const demo = await Product.create({
+      title: '[DEMO] Test Laptop',
+      description: 'Demonstration product only',
+      category: 'Electronics',
+      condition: 'Good',
+      dailyRate: 350,
+      depositAmount: 2000,
+      campusLocation: 'Demo Campus',
+      owner: owner._id,
+      isDemo: true,
+      isAvailable: false,
+      isApproved: true,
+    });
+
+    const demoId = demo._id.toString();
+
+    const ownerHeaders = {
+      Authorization: `Bearer ${ownerToken}`,
+      'Content-Type': 'application/json',
+    };
+
+    const borrowerHeaders = {
+      Authorization: `Bearer ${borrowerToken}`,
+      'Content-Type': 'application/json',
+    };
+
+    // 1. Demo product remains visible in marketplace
+    const marketplace = await apiFetch('/products');
+    assert.equal(marketplace.status, 200);
+
+    assert.ok(
+      marketplace.data.products.some(
+        (p) => p._id === demoId
+      )
+    );
+
+    // 2. Demo product excluded from popular recommendations
+    const popular = await apiFetch('/products?sort=popular');
+    assert.equal(popular.status, 200);
+
+    assert.ok(
+      !popular.data.products.some(
+        (p) => p._id === demoId
+      )
+    );
+
+    // 3. Demo product excluded from available products
+    const available = await apiFetch(
+      '/products?availableOnly=true'
+    );
+
+    assert.equal(available.status, 200);
+
+    assert.ok(
+      !available.data.products.some(
+        (p) => p._id === demoId
+      )
+    );
+
+    // 4. Owner cannot make demo product available
+    const enableDemo = await apiFetch(`/products/${demoId}`, {
+      method: 'PUT',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        isAvailable: true,
+      }),
+    });
+
+    assert.equal(enableDemo.status, 400);
+
+    // 5. Owner cannot rename demo product
+    const renameDemo = await apiFetch(`/products/${demoId}`, {
+      method: 'PUT',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        title: 'Regular Laptop',
+      }),
+    });
+
+    assert.equal(renameDemo.status, 400);
+
+    // 6. Borrower cannot rent demo product
+    const rentDemo = await apiFetch('/rentals', {
+      method: 'POST',
+      headers: borrowerHeaders,
+      body: JSON.stringify({
+        productId: demoId,
+        startDate: '2026-12-20',
+        endDate: '2026-12-21',
+      }),
+    });
+
+    assert.equal(rentDemo.status, 400);
+    assert.match(rentDemo.data.message, /demonstration/i);
+
+    // 7. Users cannot create listings with reserved prefix
+    const fakeDemo = await apiFetch('/products', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        title: '[DEMO] Fake Product',
+        description: 'Invalid demo listing',
+        category: 'Electronics',
+        condition: 'Good',
+        dailyRate: 100,
+        campusLocation: 'Hostel A',
+      }),
+    });
+
+    assert.equal(fakeDemo.status, 400);
+
+    // 8. Genuine product cannot be renamed as demo
+    const renameGenuine = await apiFetch(
+      `/products/${productId}`,
+      {
+        method: 'PUT',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          title: '[DEMO] Genuine Calculator',
+        }),
+      }
+    );
+
+    assert.equal(renameGenuine.status, 400);
+
+// Verify admin-level demo protection
+const adminHeaders = {
+  Authorization: `Bearer ${adminToken}`,
+  'Content-Type': 'application/json',
+};
+
+// Admin cannot enable demo rentals
+const adminEnableDemo = await apiFetch(
+  `/admin/products/${demoId}/moderate`,
+  {
+    method: 'PATCH',
+    headers: adminHeaders,
+    body: JSON.stringify({
+      isAvailable: true,
+    }),
+  }
+);
+
+assert.equal(adminEnableDemo.status, 400);
+assert.match(adminEnableDemo.data.message, /demo/i);
+
+// Admin can hide demo products
+const hideDemo = await apiFetch(
+  `/admin/products/${demoId}/moderate`,
+  {
+    method: 'PATCH',
+    headers: adminHeaders,
+    body: JSON.stringify({
+      isApproved: false,
+    }),
+  }
+);
+
+assert.equal(hideDemo.status, 200);
+assert.equal(hideDemo.data.product.isApproved, false);
+assert.equal(hideDemo.data.product.isAvailable, false);
+
+// Admin can approve demo products
+const approveDemo = await apiFetch(
+  `/admin/products/${demoId}/moderate`,
+  {
+    method: 'PATCH',
+    headers: adminHeaders,
+    body: JSON.stringify({
+      isApproved: true,
+    }),
+  }
+);
+
+assert.equal(approveDemo.status, 200);
+assert.equal(approveDemo.data.product.isApproved, true);
+assert.equal(approveDemo.data.product.isAvailable, false);
+
+// Borrower cannot review demo products
+const reviewDemo = await apiFetch(
+  `/reviews/product/${demoId}`,
+  {
+    method: 'POST',
+    headers: borrowerHeaders,
+    body: JSON.stringify({
+      rating: 5,
+      comment: 'Test demo review',
+    }),
+  }
+);
+
+assert.equal(reviewDemo.status, 400);
+assert.match(reviewDemo.data.message, /demonstration/i);
+
+// Verify demo rating remains unchanged
+const ratedDemo = await Product.findById(demoId);
+
+assert.equal(ratedDemo.averageRating, 0);
+assert.equal(ratedDemo.reviewCount, 0);
+
+
+    // 9. Verify demo product remains protected
+    const finalDemo = await Product.findById(demoId);
+
+    assert.equal(finalDemo.isDemo, true);
+    assert.equal(finalDemo.isAvailable, false);
+    assert.equal(finalDemo.title, '[DEMO] Test Laptop');
+
+    // 10. Verify no demo rental was created
+    const demoRentals = await Rental.countDocuments({
+      product: demoId,
+    });
+
+    assert.equal(demoRentals, 0);
+
+// Verify demo rental status transition protection
+const borrower = await User.findOne({
+  email: 'borrower@test.edu',
+});
+
+assert.ok(borrower);
+
+const transitions = [
+  { from: 'pending', to: 'approved' },
+  { from: 'approved', to: 'active' },
+  { from: 'active', to: 'returned' },
+];
+
+for (const transition of transitions) {
+  // Simulate an invalid legacy rental in the test database
+  const testRental = await Rental.create({
+    product: demoId,
+    renter: borrower._id,
+    owner: owner._id,
+    startDate: new Date(),
+    endDate: new Date(),
+    totalDays: 1,
+    estimatedTotal: 350,
+    status: transition.from,
+  });
+
+  for (const headers of [ownerHeaders, adminHeaders]) {
+    const result = await apiFetch(
+      `/rentals/${testRental._id}/status`,
+      {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          status: transition.to,
+        }),
+      }
+    );
+
+    assert.equal(result.status, 400);
+    assert.match(result.data.message, /demo/i);
+
+    const unchangedRental = await Rental.findById(
+      testRental._id
+    );
+
+    assert.equal(
+      unchangedRental.status,
+      transition.from
+    );
+  }
+
+  await Rental.deleteOne({ _id: testRental._id });
+}
+
+const protectedDemo = await Product.findById(demoId);
+
+assert.equal(protectedDemo.isAvailable, false);
+assert.equal(protectedDemo.rentalCount, 0);
+
+assert.equal(
+  await Rental.countDocuments({ product: demoId }),
+  0
+);
+
+  });
+
 });

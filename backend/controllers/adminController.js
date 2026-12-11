@@ -100,27 +100,51 @@ async function getAllProductsAdmin(_req, res, next) {
  * Moderate product approval or availability.
  * PATCH /api/admin/products/:id/moderate
  */
+
 async function moderateProduct(req, res, next) {
   try {
     const product = await Product.findById(req.params.id);
+
     if (!product) {
-      return res.status(404).json({ message: 'Product not found.' });
+      return res.status(404).json({
+        message: 'Product not found.',
+      });
+    }
+
+    const isDemo =
+      product.isDemo === true ||
+      /^\[DEMO\]/i.test(product.title || '');
+
+    // Prevent admins from enabling demo rentals
+    if (isDemo && req.body.isAvailable === true) {
+      return res.status(400).json({
+        message: 'Demo products cannot be made available for rental.',
+      });
     }
 
     if (typeof req.body.isApproved === 'boolean') {
       product.isApproved = req.body.isApproved;
     }
-    if (typeof req.body.isAvailable === 'boolean') {
+
+    if (isDemo) {
+      product.isAvailable = false;
+    } else if (typeof req.body.isAvailable === 'boolean') {
       product.isAvailable = req.body.isAvailable;
     }
 
     await product.save();
-    const populated = await product.populate('owner', 'name email department');
+
+    const populated = await product.populate(
+      'owner',
+      'name email department'
+    );
+
     res.json({ product: populated });
   } catch (err) {
     next(err);
   }
 }
+
 
 /**
  * List all rentals across campus.

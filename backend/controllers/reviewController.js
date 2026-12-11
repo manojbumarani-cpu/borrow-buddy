@@ -48,6 +48,15 @@ async function upsertReview(req, res, next) {
     if (!product) {
       return res.status(404).json({ message: 'Product not found.' });
     }
+    const isDemo =
+  product.isDemo === true ||
+  /^\[DEMO\]/i.test(product.title || '');
+
+if (isDemo) {
+  return res.status(400).json({
+    message: 'Reviews are not allowed for demonstration products.',
+  });
+}
 
     if (product.owner.toString() === req.user._id.toString()) {
       return res.status(400).json({ message: 'You cannot review your own listing.' });
@@ -61,7 +70,12 @@ async function upsertReview(req, res, next) {
     const review = await Review.findOneAndUpdate(
       { product: product._id, reviewer: req.user._id },
       { rating: numericRating, comment },
-      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+     {
+  returnDocument: 'after',
+  upsert: true,
+  runValidators: true,
+  setDefaultsOnInsert: true
+}
     ).populate('reviewer', 'name department avatarColor');
 
     await syncProductRating(product._id);

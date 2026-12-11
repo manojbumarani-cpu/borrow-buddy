@@ -59,6 +59,9 @@ export default function ProductDetailPage() {
 
   const estimatedTotal = totalDays * (Number(product?.dailyRate) || 0);
   const isOwner = user && product?.owner?._id === user._id;
+  const isDemo =
+  product?.isDemo === true ||
+  /^\[DEMO\]/i.test(product?.title || '');
 
   async function handleBooking(e) {
     e.preventDefault();
@@ -178,9 +181,21 @@ export default function ProductDetailPage() {
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
               <span className="badge badge-blue">{product.category}</span>
               <span className="badge badge-slate">Condition: {product.condition}</span>
-              <span className={`badge ${product.isAvailable ? 'badge-green' : 'badge-rose'}`}>
-                {product.isAvailable ? 'Available to Borrow' : 'Currently Checked Out'}
-              </span>
+              <span
+  className={`badge ${
+    isDemo
+      ? 'badge-blue'
+      : product.isAvailable
+        ? 'badge-green'
+        : 'badge-rose'
+  }`}
+>
+  {isDemo
+    ? 'Demo Only'
+    : product.isAvailable
+      ? 'Available to Borrow'
+      : 'Currently Checked Out'}
+</span>
             </div>
 
             <h1 style={{ margin: '0 0 10px', fontSize: '1.65rem' }}>{product.title}</h1>
@@ -217,7 +232,7 @@ export default function ProductDetailPage() {
                   <strong>Shared by:</strong> {product.owner?.name} ({product.owner?.department})
                 </span>
               </div>
-              {product.owner?.phone && (
+              {!isDemo && product.owner?.phone && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Phone size={16} color="#4f46e5" />
                   <span>
@@ -231,7 +246,7 @@ export default function ProductDetailPage() {
           <div className="card card-body" style={{ marginTop: 22 }}>
             <h3 style={{ marginTop: 0 }}>Ratings &amp; Peer Reviews ({reviews.length})</h3>
 
-            {!isOwner && (
+            {!isOwner && !isDemo && (
               <form
                 onSubmit={handleReviewSubmit}
                 style={{
@@ -266,7 +281,9 @@ export default function ProductDetailPage() {
 
             {reviews.length === 0 ? (
               <p style={{ color: 'var(--text-muted)', margin: 0 }}>
-                No reviews yet. Borrow this item and be the first to rate it!
+                {isDemo
+  ? 'Reviews are not available for demonstration products.'
+  : 'No reviews yet. Borrow this item and be the first to rate it!'}
               </p>
             ) : (
               <div style={{ display: 'grid', gap: 14 }}>
@@ -322,15 +339,32 @@ export default function ProductDetailPage() {
             )}
           </div>
 
-          <div className="alert alert-info" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-            <Info size={17} style={{ flexShrink: 0, marginTop: 2 }} />
-            <span style={{ fontSize: '0.84rem' }}>
-              <strong>No online payment required.</strong> Submit a booking request now and settle
-              in person (cash/UPI or free share) when picking up on campus.
-            </span>
-          </div>
+          {!isDemo && (
+  <div className="alert alert-info" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+    <Info size={17} style={{ flexShrink: 0, marginTop: 2 }} />
+    <span style={{ fontSize: '0.84rem' }}>
+      <strong>No online payment required.</strong> Submit a booking request now and settle
+      in person (cash/UPI or free share) when picking up on campus.
+    </span>
+  </div>
+)}
 
-          {isOwner ? (
+          {isDemo ? (
+  <div className="alert alert-info">
+    <strong>Demo Only - Not Available for Rental</strong>
+    <p style={{ margin: '8px 0 0' }}>
+      This product is displayed for demonstration purposes only.
+      Rental bookings and payments are not permitted.
+    </p>
+    <Link
+      to="/marketplace"
+      className="btn btn-outline"
+      style={{ marginTop: 12, width: '100%' }}
+    >
+      Explore Other Products
+    </Link>
+  </div>
+) : isOwner ? (
             <div style={{ display: 'grid', gap: 10 }}>
               <div className="alert alert-success" style={{ marginBottom: 4 }}>
                 This is your listing. Manage requests or availability anytime.

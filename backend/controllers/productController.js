@@ -1,6 +1,10 @@
 const { Product, PRODUCT_CATEGORIES, PRODUCT_CONDITIONS } = require('../models/Product');
 const Review = require('../models/Review');
 const cloudinary = require('../config/cloudinary');
+function isDemoProduct(product) {
+  return product.isDemo === true ||
+    /^\[DEMO\]/i.test(product.title || '');
+}
 
 const SORT_MAP = {
   newest: { createdAt: -1 },
@@ -64,6 +68,10 @@ async function getProducts(req, res, next) {
     } = req.query;
 
     const filter = { isApproved: true };
+    if (sort === 'popular' || availableOnly === 'true') {
+  filter.isDemo = { $ne: true };
+  filter.title = { $not: /^\[DEMO\]/i };
+}
 
     if (q && q.trim()) {
       const regex = new RegExp(q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
@@ -165,6 +173,11 @@ async function createProduct(req, res, next) {
     } = req.body;
 
    const imageUrl = (await resolveImageUrl(req)) || '';
+   if (/^\[DEMO\]/i.test(String(title || '').trim())) {
+  return res.status(400).json({
+    message: 'The [DEMO] prefix is reserved for demonstration products.',
+  });
+}
 
     const product = await Product.create({
       title,
@@ -203,6 +216,36 @@ async function updateProduct(req, res, next) {
     }
 
     const editableFields = ['title', 'description', 'category', 'condition', 'campusLocation'];
+    if (
+  !isDemoProduct(product) &&
+  req.body.title !== undefined &&
+  /^\[DEMO\]/i.test(String(req.body.title).trim())
+) {
+  return res.status(400).json({
+    message: 'The [DEMO] prefix is reserved for demonstration products.',
+  });
+}
+    if (isDemoProduct(product)) {
+  if (
+    req.body.isAvailable === true ||
+    req.body.isAvailable === 'true'
+  ) {
+    return res.status(400).json({
+      message: 'Demo products cannot be made available for rental.',
+    });
+  }
+
+  if (
+    req.body.title !== undefined &&
+    req.body.title !== product.title
+  ) {
+    return res.status(400).json({
+      message: 'Demo product titles cannot be changed.',
+    });
+  }
+
+  product.isAvailable = false;
+}
     for (const field of editableFields) {
       if (req.body[field] !== undefined) {
         product[field] = req.body[field];

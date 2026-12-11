@@ -63,10 +63,15 @@ const productSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
-    isAvailable: {
-      type: Boolean,
-      default: true,
-    },
+    isDemo: {
+  type: Boolean,
+  default: false,
+  immutable: true,
+},
+isAvailable: {
+  type: Boolean,
+  default: true,
+},
     isApproved: {
       type: Boolean,
       default: true,

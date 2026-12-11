@@ -81,8 +81,8 @@ export default function HomePage() {
             </p>
             <div className="hero-stat-grid">
               <div className="hero-stat">
-                <strong>{totalItems || '8+'}</strong>
-                <span>Active Campus Listings</span>
+                <strong>{loading ? '...' : totalItems}</strong>
+<span>Genuine Campus Listings</span>
               </div>
               <div className="hero-stat">
                 <strong>₹0</strong>
@@ -144,7 +144,7 @@ export default function HomePage() {
             <div className="empty-state">Loading campus listings...</div>
           ) : featured.length === 0 ? (
             <div className="card card-body empty-state">
-              No items listed yet. Be the first to share a resource on campus!
+              No genuine listings yet. Be the first to share a resource on campus!
             </div>
           ) : (
             <div className="product-grid">
