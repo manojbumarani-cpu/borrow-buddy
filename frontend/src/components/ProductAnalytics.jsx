@@ -407,7 +407,6 @@ export default function ProductAnalytics({
           </div>
         )}
       </div>
-import { formatCurrency } from '../utils/formatters';
     </div>
   );
 }
